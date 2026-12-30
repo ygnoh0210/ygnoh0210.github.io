@@ -787,6 +787,10 @@ dialog { border:1px solid var(--line); box-shadow:0 12px 60px #0003; border-radi
 @media(max-width:380px) { .academic-profile { grid-template-columns:100px minmax(0,1fr); gap:0 15px; }.academic-portrait { width:100px; }.home-hero h1 { font-size:31px; } }
 @media(max-width:650px) { .academic-profile .profile-links { grid-column:2; grid-row:2; margin-top:8px; } }
 
-/* A quiet About link avoids repeating the profile heading. */
-.brand-about { font:400 13px/1.5 Arial,sans-serif; letter-spacing:0; color:var(--muted); }
-.brand:hover .brand-about,.brand:focus-visible .brand-about { color:var(--blue); }
+/* A small pixel sparkle marks the profile without repeating the name. */
+.brand-sparkle { display:block; width:32px; height:32px; color:var(--blue); overflow:visible; }
+.sparkle-main { transform-origin:15px 15px; transition:transform .3s ease; }
+.sparkle-small { opacity:.65; transition:opacity .3s ease; }
+.brand:hover .sparkle-main,.brand:focus-visible .sparkle-main { transform:rotate(90deg); }
+.brand:hover .sparkle-small,.brand:focus-visible .sparkle-small { opacity:1; }
+@media(prefers-reduced-motion:reduce) { .brand:hover .sparkle-main,.brand:focus-visible .sparkle-main { transform:none; } }
