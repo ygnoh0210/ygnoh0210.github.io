@@ -171,3 +171,26 @@ export function getReply(query, data) {
         'I couldn’t find that in my portfolio. Try a topic like “news bias” or “VR”, or pick a question below.'], ...welcome);
   }
 }
+
+// Destinations are relative to the portfolio root, including a GitHub Pages project prefix.
+export function pageLink(query, data) {
+  const { topic, row } = query;
+  if (row?.kind === 'project') return ['View in Projects', `projects/#project-${row.index}`];
+  if (row?.kind === 'paper') return ['View in Publications', `publications/#paper-${data.publications[row.index].index}`];
+  if (row?.kind === 'selected') return ['Selected work', 'profile/#selected-work'];
+  switch (topic) {
+    case 'me': case 'cv': return ['Full profile', 'profile/'];
+    case 'courses': case 'education': return ['Education', 'profile/#education'];
+    case 'updates': return ['All updates', 'profile/#updates'];
+    case 'selected': return ['Selected work', 'profile/#selected-work'];
+    case 'projects': case 'projectTopics': return ['All projects', 'projects/'];
+    case 'publications': case 'paperTopics': case 'metrics': return ['All publications', 'publications/'];
+    case 'coauthors': return ['All co-authors', 'publications/#coauthors'];
+    case 'personal': case 'travel': return ['Travel gallery', 'personal/#travel'];
+    case 'games': return ['All games', 'personal/#games'];
+    case 'search': {
+      if (query.matches.length === 1) return pageLink({ row: query.matches[0] }, data);
+      return query.matches[0].kind === 'paper' ? ['All publications', 'publications/'] : ['All projects', 'projects/'];
+    }
+  }
+}

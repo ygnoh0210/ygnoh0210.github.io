@@ -1,4 +1,4 @@
-import { getReply, prompts, welcome } from './app.js?v=deca3ea33b';
+import { getReply, pageLink, prompts, welcome } from './app.js?v=4b412c849e';
 import { resolveQuestion } from './intent.js?v=93f852f980';
 
 const $ = selector => document.querySelector(selector);
@@ -19,7 +19,6 @@ let pending;
 let activeAudio;
 let album;
 let photoIndex;
-let initialPage = document.body.dataset.page;
 
 function el(tag, className = '', text = '') {
   const element = document.createElement(tag);
@@ -203,7 +202,16 @@ function finish(instant = false) {
   const { messages, choices } = getReply(query, data);
   context = { choices, items: messages.find(m => m.items)?.items };
   const response = el('div', 'incoming');
-  response.append(...messages.map(renderMessage), stamp());
+  response.append(...messages.map(renderMessage));
+  const destination = pageLink(query, data);
+  if (destination) {
+    const [label, path] = destination;
+    const link = el('a', 'page-link', label);
+    link.href = asset(path);
+    link.append(icon('next'));
+    response.append(link);
+  }
+  response.append(stamp());
   indicator.replaceWith(response);
   suggest(choices);
   moveToEnd(instant, response);
@@ -297,45 +305,16 @@ function start(topic) {
   if (topic) send({ topic, text: prompts[topic] }, true);
 }
 
-function reset() {
-  if (initialPage !== 'about' || location.search || location.hash) {
-    // All route entrypoints use the same chat. Keep their relative asset base intact.
-    const path = initialPage === 'about' ? location.pathname : new URL(base + 'about/', location.href).pathname;
-    history.replaceState(null, '', path);
-    initialPage = 'about';
-    document.body.dataset.page = 'about';
-    document.title = 'Chat — Yeo-Gyeong Noh';
-  }
+$('.new-chat').addEventListener('click', () => {
+  history.replaceState(null, '', location.pathname);
   start();
-}
-$('.new-chat').addEventListener('click', reset);
-$('.profile').addEventListener('click', event => {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  reset();
-});
-
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-  $('.theme').setAttribute('aria-label', label);
-  $('.theme').title = label;
-}
-const themeKey = 'portfolio-v2-theme';
-try { setTheme(localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light'); }
-catch { setTheme('light'); }
-$('.theme').addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  setTheme(theme);
-  try { localStorage.setItem(themeKey, theme); } catch { /* Storage can be disabled. */ }
 });
 
 function openingTopic() {
   const hash = location.hash.slice(1);
   if (['games', 'travel'].includes(hash)) return hash;
   const topic = new URLSearchParams(location.search).get('topic');
-  if (Object.hasOwn(prompts, topic)) return topic;
-  return initialPage === 'about' ? null : initialPage;
+  return Object.hasOwn(prompts, topic) ? topic : null;
 }
 start(openingTopic());
 window.addEventListener('hashchange', () => {
