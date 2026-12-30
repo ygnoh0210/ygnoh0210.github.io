@@ -1,8 +1,8 @@
 // A reply is a short sequence of messages followed by the next possible questions.
 // Keep requests as data so paging and follow-ups also work as typed messages.
 export const prompts = {
-  me: 'Tell me about yourself',
-  projects: 'What are you working on?',
+  me: 'Who are you?',
+  projects: 'What projects are you working on?',
   publications: 'Can I see your papers?',
   personal: 'What do you do for fun?',
   contact: 'How can I reach you?',
@@ -75,7 +75,7 @@ export function getReply(query, data) {
       return reply(['Hi! 👋 I’m Yeo-Gyeong’s portfolio bot. What are you curious about?'], ...welcome);
     case 'me':
       return reply([
-        'I’m part of the Soft Computing & Interaction Lab at GIST in South Korea. My advisor is Prof. Jin-Hyuk Hong.',
+        'I’m Yeo-Gyeong Noh, a PhD student at GIST in South Korea. I work with Prof. Jin-Hyuk Hong, my advisor, in the Soft Computing & Interaction Lab.',
         'I study human–computer interaction. Lately I’ve been exploring how a chatbot can help older adults recall and share their memories.',
         { audio: common.audioFile, title: 'Hear my name' },
         links(['My lab', 'https://iit.gist.ac.kr/sci/index.do'], ['My advisor', data.coauthors[0].url], scholar),
@@ -130,7 +130,7 @@ export function getReply(query, data) {
         ...data.topics.map(t => request('publications', t.tab === 'All' ? 'All publications' : t.tab, { filter: t.tab })));
     case 'search':
       if (query.matches.length === 1) return getReply({ topic: 'detail', row: query.matches[0] }, data);
-      return results(data, query, query.matches, query.korean ? '관련된 연구를 찾았어요. 궁금한 항목을 눌러 보세요.' :
+      return results(data, query, query.matches,
         'These are the closest matches I found in my work. Which one should we look at?', ['projects', 'publications']);
     case 'detail': {
       const item = entry(data, query.row);
@@ -167,8 +167,7 @@ export function getReply(query, data) {
         ...groups.filter(category => category !== filter).map(category => request('games', category, { filter: category })), 'travel');
     }
     default:
-      return reply([query.korean ? '포트폴리오에서 관련 내용을 찾지 못했어요. “뉴스 편향”이나 “시선 인증”처럼 주제를 물어보세요.' :
-        'I couldn’t find that in my portfolio. Try a topic like “news bias” or “VR”, or pick a question below.'], ...welcome);
+      return reply(['I couldn’t find that in my portfolio. Try a topic like “news bias” or “VR”, or pick a question below.'], ...welcome);
   }
 }
 

@@ -1,4 +1,4 @@
-import { getReply, pageLink, prompts, welcome } from './app.js?v=4b412c849e';
+import { getReply, pageLink, prompts, welcome } from './app.js?v=5a42db621a';
 import { resolveQuestion } from './intent.js?v=93f852f980';
 
 const $ = selector => document.querySelector(selector);
@@ -13,7 +13,7 @@ const form = $('#portfolio-chat-form');
 const shortcuts = $('#shortcuts');
 const dialog = $('dialog');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+const starterIcons = { me: 'message', projects: 'code', publications: 'publications', personal: 'personal', contact: 'contact' };
 let context = {};
 let pending;
 let activeAudio;
@@ -43,13 +43,6 @@ function button(name, action) {
   control.type = 'button';
   control.addEventListener('click', action);
   return control;
-}
-
-function stamp(time = el('time')) {
-  const now = new Date();
-  time.dateTime = now.toISOString();
-  time.textContent = clock.format(now);
-  return time;
 }
 
 function image(source, alt = '') {
@@ -167,13 +160,14 @@ function renderMessage(message) {
 function suggest(options, first = false) {
   suggestions.replaceChildren();
   if (!options.length) return;
-  const label = el('span', 'hint', first ? 'Suggested replies' : 'Quick replies');
-  label.prepend(icon('reply'));
-  suggestions.append(label);
   const group = el('div', first ? 'starters' : 'follow-ups');
   for (const option of options) {
     const choice = button('suggestion', () => send(option));
-    if (first) choice.append(icon(option.topic));
+    if (first) {
+      const mark = el('span', 'question-icon');
+      mark.append(icon(starterIcons[option.topic]));
+      choice.append(mark);
+    }
     choice.append(option.text);
     group.append(choice);
   }
@@ -191,7 +185,7 @@ function moveToEnd(instant = false, response) {
     thread.getBoundingClientRect().top + thread.scrollTop - 14 : thread.scrollHeight;
   thread.scrollTo({ top, behavior: instant || motion.matches ? 'instant' : 'smooth' });
 }
-thread.addEventListener('scroll', () => { $('.latest').hidden = nearEnd(); }, { passive: true });
+thread.addEventListener('scroll', () => { $('.latest').hidden = !log.childElementCount || nearEnd(); }, { passive: true });
 $('.latest').addEventListener('click', () => moveToEnd());
 
 function finish(instant = false) {
@@ -211,7 +205,6 @@ function finish(instant = false) {
     link.append(icon('next'));
     response.append(link);
   }
-  response.append(stamp());
   indicator.replaceWith(response);
   suggest(choices);
   moveToEnd(instant, response);
@@ -221,12 +214,12 @@ function send(query, instant = false) {
   finish(true);
   const byKeyboard = document.activeElement?.matches('button:focus-visible');
   toggleShortcuts(false);
+  $('.chat').classList.add('in-chat');
+  $('.new-chat').hidden = false;
   suggest([]);
   const turn = el('div', 'turn');
   const user = el('div', 'outgoing');
-  const time = stamp();
-  time.append(icon('check'));
-  user.append(el('p', 'bubble', query.text), time);
+  user.append(el('p', 'bubble', query.text));
   const indicator = el('div', 'bubble typing');
   indicator.setAttribute('aria-label', 'Typing');
   indicator.append(el('i'), el('i'), el('i'));
@@ -250,7 +243,16 @@ $('.more').addEventListener('click', () => {
   toggleShortcuts(shortcuts.hidden);
   if (!shortcuts.hidden && $('.more').matches(':focus-visible')) shortcuts.querySelector('button').focus();
 });
-shortcuts.addEventListener('click', event => {
+$('.toggle-quick').addEventListener('click', event => {
+  const bottom = nearEnd();
+  const quick = $('#quick');
+  toggleShortcuts(false);
+  quick.hidden = !quick.hidden;
+  event.currentTarget.setAttribute('aria-expanded', String(!quick.hidden));
+  $('.toggle-quick span').textContent = quick.hidden ? 'Show quick questions' : 'Hide quick questions';
+  if (bottom) moveToEnd(true);
+});
+$('.composer').addEventListener('click', event => {
   const topic = event.target.closest('[data-topic]')?.dataset.topic;
   if (topic) send({ topic, text: prompts[topic] });
 });
@@ -286,7 +288,7 @@ form.addEventListener('submit', event => {
   const query = resolveQuestion(text, data, context);
   input.value = '';
   fitInput();
-  send({ ...query, text, korean: /[가-힣]/.test(text) });
+  send({ ...query, text });
 });
 
 function start(topic) {
@@ -296,7 +298,8 @@ function start(topic) {
   log.replaceChildren();
   toggleShortcuts(false);
   input.value = '';
-  stamp($('.greeting time'));
+  $('.chat').classList.remove('in-chat');
+  $('.new-chat').hidden = true;
   context = { choices: welcome.map(topic => ({ topic, text: prompts[topic] })) };
   suggest(context.choices, true);
   fitInput();
