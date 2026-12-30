@@ -1,106 +1,352 @@
-(() => {
-  const root = document.querySelector('.chat-site');
-  if (!root) return;
-  const portfolio = JSON.parse(document.getElementById('site-data').textContent);
-  const basePath = document.body.dataset.base;
-  const page = document.body.dataset.page;
-  const welcome = root.querySelector('.chat-welcome');
-  const conversation = root.querySelector('.chat-conversation');
-  const routeContent = root.querySelector('.chat-route-content');
-  const answer = root.querySelector('#chat-answer');
-  const question = root.querySelector('.chat-question');
-  const input = root.querySelector('#portfolio-question');
-  const form = root.querySelector('form');
-  const status = root.querySelector('#chat-status');
-  const make = (tag, text, className) => {
-    const node = document.createElement(tag);
-    if (text) node.textContent = text;
-    if (className) node.className = className;
-    return node;
-  };
-  function link(label, url) {
-    const a = make('a', label);
+import { getReply, prompts, welcome } from './app.js?v=deca3ea33b';
+import { resolveQuestion } from './intent.js?v=93f852f980';
+
+const $ = selector => document.querySelector(selector);
+const data = JSON.parse($('#site-data').textContent);
+const base = document.body.dataset.base;
+const asset = path => base + path.replace(/^\//, '');
+const thread = $('.thread');
+const log = $('#transcript');
+const suggestions = $('#suggestions');
+const input = $('#portfolio-question');
+const form = $('#portfolio-chat-form');
+const shortcuts = $('#shortcuts');
+const dialog = $('dialog');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+let context = {};
+let pending;
+let activeAudio;
+let album;
+let photoIndex;
+let initialPage = document.body.dataset.page;
+
+function el(tag, className = '', text = '') {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+
+function button(name, action) {
+  const control = el('button', name);
+  control.type = 'button';
+  control.addEventListener('click', action);
+  return control;
+}
+
+function stamp(time = el('time')) {
+  const now = new Date();
+  time.dateTime = now.toISOString();
+  time.textContent = clock.format(now);
+  return time;
+}
+
+function image(source, alt = '') {
+  const img = el('img');
+  img.alt = alt;
+  img.src = asset(source);
+  img.loading = 'lazy';
+  return img;
+}
+
+function changePhoto(step) {
+  photoIndex = (photoIndex + step + album.length) % album.length;
+  const { src, title } = album[photoIndex];
+  $('.preview').alt = title;
+  $('.preview').src = asset(src);
+  $('#caption').textContent = album.length === 1 ? title : `${title} · ${photoIndex + 1} / ${album.length}`;
+}
+
+function preview(photos, start) {
+  album = photos;
+  photoIndex = start;
+  for (const control of dialog.querySelectorAll('[data-step]')) control.hidden = album.length < 2;
+  changePhoto(0);
+  dialog.showModal();
+}
+
+dialog.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => changePhoto(Number(b.dataset.step))));
+dialog.addEventListener('keydown', event => {
+  if (event.key === 'ArrowLeft') changePhoto(-1);
+  if (event.key === 'ArrowRight') changePhoto(1);
+});
+dialog.addEventListener('click', event => {
+  if (event.target === dialog || event.target.closest('.close')) dialog.close();
+});
+
+function addLinks(parent, links) {
+  if (!links?.length) return;
+  const row = el('div', 'links');
+  for (const [label, url] of links) {
+    const a = el('a', '', label);
     a.href = url;
-    if (/^https?:/.test(url)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-    return a;
+    if (url.startsWith('http')) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.append(icon('link'));
+    }
+    row.append(a);
   }
-  function openAnswer(text, keepRoute = false) {
-    welcome.hidden = true;
-    conversation.hidden = false;
-    routeContent.hidden = !keepRoute;
-    question.textContent = text;
-    answer.replaceChildren();
-    root.classList.add('has-conversation');
-    requestAnimationFrame(() => conversation.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start'}));
-    status.textContent = 'Portfolio response updated.';
-  }
-  function topic(key, customQuestion) {
-    const questions = {me:'Tell me about yourself.', projects:'What projects are you working on?', publications:'Can I see your research papers?', personal:'What do you do outside the lab?', cv:'Can I see your CV?', contact:'How can I reach you?'};
-    const route = key === 'me' ? 'about' : key;
-    if (['about','projects','publications','personal'].includes(route)) {
-      if (route !== page) { window.location.href = `${basePath}${route}/?topic=${encodeURIComponent(key)}`; return; }
-      openAnswer(customQuestion || questions[key], true);
-      return;
-    }
-    openAnswer(customQuestion || questions[key]);
-    if (key === 'contact') {
-      answer.append(make('h2', 'Let’s connect.'), make('p', 'For research conversations, collaborations, or a quick hello, you can reach me here.'));
-      const links = make('div', '', 'chat-answer-links');
-      const email = portfolio.common.socials[2].link;
-      links.append(link(email.replace('mailto:',''), email), link('Google Scholar ↗', portfolio.common.socials[1].link), link('GitHub ↗', portfolio.common.github));
-      answer.append(links);
-    } else if (key === 'cv') {
-      answer.append(make('h2', 'My academic path.'), make('p', 'I’m a Ph.D. student at GIST, working on human–computer interaction.'));
-      for (const item of portfolio.education) {
-        const row = make('div', '', 'chat-education-row');
-        row.append(make('small', item.date), make('strong', item.degree), make('p', item.major));
-        answer.append(row);
-      }
-      const links = make('div','','chat-answer-links');
-      links.append(link('Open curriculum vitae ↗', portfolio.common.socials[0].link));
-      answer.append(links);
-    }
-  }
-  function search(text) {
-    const q = text.toLocaleLowerCase().normalize('NFKC');
-    if (/^(hi|hello|hey|안녕)[!.\s]*$/.test(q)) {
-      openAnswer(text); answer.append(make('h2','Hello, nice to meet you!'),make('p','I’m Yeo-Gyeong, an HCI researcher at GIST. Explore my projects, read my papers, or get to know a little of life outside the lab using the questions below.')); return;
-    }
-    if (/연락|이메일|메일|contact|email|reach/.test(q)) return topic('contact',text);
-    if (/이력|학력|resume|\bcv\b|education/.test(q)) return topic('cv',text);
-    if (/여행|게임|취미|personal|travel|game|hobb/.test(q)) return topic('personal',text);
-    if (/누구|자기소개|소개해|yourself|who are|about you|skills/.test(q)) return topic('me',text);
-    const tokens = q.split(/[^\p{L}\p{N}]+/u).filter(w=>w.length > 1 && !['what','your','about','the','are','you','tell','show','please','me','can','work','research','papers','projects','있어','알려줘','논문','연구'].includes(w));
-    const aliases = [['시선','gaze'],['인증','authentication'],['뉴스','news'],['편향','bias'],['회상','reminiscence'],['치매','dementia'],['접근성','accessibility'],['노인','senior']];
-    for (const [ko,en] of aliases) if (q.includes(ko)) tokens.push(en);
-    const entries = [...portfolio.projects.map(p=>({title:p.title,description:p.description,meta:p.year,tags:p.tags,url:p.paper||p.github||p.demo,kind:'Project'})),...portfolio.publications.map(p=>({title:p.title,description:p.authors,meta:p.conference,tags:p.keywords||[],url:p.doi||p.link||p.paper,kind:'Publication'}))];
-    const matches = tokens.length ? entries.map(item=>({item,score:tokens.reduce((n,token)=>n+(`${item.title} ${item.description} ${item.tags.join(' ')}`.toLowerCase().includes(token)?1:0),0)})).filter(m=>m.score).sort((a,b)=>b.score-a.score).slice(0,5) : [];
-    if (!matches.length && /논문|paper|publication/.test(q)) return topic('publications',text);
-    if (!matches.length && /프로젝트|project/.test(q)) return topic('projects',text);
-    openAnswer(text);
-    if (!matches.length) {
-      answer.append(make('h2','Let’s find the right page.'),make('p','I couldn’t find a matching entry in my portfolio. Try a topic like “news bias”, “VR”, or “reminiscence”, or choose a quick question below.'));
-      return;
-    }
-    answer.append(make('p','Here are the closest matches from my published portfolio.'));
-    const list = make('div','','chat-matches');
-    for (const {item} of matches) {
-      const card=make('article','','chat-match');
-      card.append(make('small',`${item.kind} · ${item.meta}`),make('h2',item.title.trim()),make('p',item.description));
-      if (item.url && /^https?:/.test(item.url)) card.append(link('Read more ↗',item.url));
-      list.append(card);
-    }
-    answer.append(list);
-  }
-  root.querySelectorAll('[data-chat-topic]').forEach(button=>button.addEventListener('click',()=>topic(button.dataset.chatTopic)));
-  root.querySelector('[data-chat-reset]').addEventListener('click',()=> {
-    if (page !== 'about') { window.location.href = `${basePath}about/`; return; }
-    conversation.hidden=true;welcome.hidden=false;answer.replaceChildren();input.value='';form.querySelector('button').disabled=true;root.classList.remove('has-conversation');history.replaceState(null,'',location.pathname);window.scrollTo({top:0,behavior:'smooth'});
+  parent.append(row);
+}
+
+function audioButton(item) {
+  const audio = new Audio();
+  audio.preload = 'none';
+  audio.src = asset(item.audio);
+  const control = button('voice', async () => {
+    activeAudio?.pause();
+    activeAudio = audio;
+    audio.currentTime = 0;
+    try { await audio.play(); }
+    catch { if (control.isConnected) control.textContent = 'Try playing again'; }
   });
-  input.addEventListener('input',()=>{form.querySelector('button').disabled=!input.value.trim();});
-  form.addEventListener('submit',event=>{event.preventDefault();const text=input.value.trim();if(!text)return;search(text);input.value='';form.querySelector('button').disabled=true;});
-  const quickToggle=root.querySelector('.chat-quick-toggle');
-  quickToggle.addEventListener('click',()=>{const expanded=quickToggle.getAttribute('aria-expanded')==='true';quickToggle.setAttribute('aria-expanded',String(!expanded));root.querySelector('#chat-quick').hidden=expanded;quickToggle.querySelector('span').textContent=expanded?'Show quick questions':'Hide quick questions';});
-  if (new URLSearchParams(location.search).get('topic')==='me' && page==='about') topic('me');
-  if (page!=='about') root.classList.add('has-conversation');
-})();
+  control.append(icon('play'), item.title);
+  for (const event of ['playing', 'pause', 'ended']) {
+    audio.addEventListener(event, () => control.classList.toggle('playing', !audio.paused));
+  }
+  return control;
+}
+
+function renderMessage(message) {
+  if (typeof message === 'string') return el('p', 'bubble', message);
+  const bubble = el('div', 'bubble');
+  if (message.items) {
+    bubble.classList.add('attachments');
+    for (const item of message.items) {
+      const row = button('attachment', () => send(item.action));
+      const words = el('span');
+      words.append(el('small', '', item.meta), el('strong', '', item.title));
+      row.append(item.image ? image(item.image) : icon('publications'), words, icon('next'));
+      bubble.append(row);
+    }
+  } else if (message.detail) {
+    const { title, meta, body, tags, image: src, links } = message.detail;
+    bubble.classList.add('detail');
+    if (src) {
+      const zoom = button('zoom', () => preview([{ src, title }], 0));
+      zoom.setAttribute('aria-label', 'Enlarge image');
+      zoom.append(image(src));
+      bubble.append(zoom);
+    }
+    bubble.append(el('small', '', meta), el('strong', '', title), el('p', '', body), el('small', '', tags.join(' · ')));
+    addLinks(bubble, links);
+  } else if (message.photos) {
+    bubble.classList.add('photos');
+    const photos = message.album.map(p => ({
+      src: `assets/experience_img/${p.image}.webp`,
+      title: `${p.city}${p.city === p.country ? '' : ', ' + p.country} · ${p.date}`,
+    }));
+    for (const place of message.photos) {
+      const index = message.album.indexOf(place);
+      const tile = button('tile', () => preview(photos, index));
+      tile.append(image(photos[index].src, photos[index].title), el('span', '', place.city));
+      bubble.append(tile);
+    }
+  } else if (message.audio) {
+    bubble.append(audioButton(message));
+  } else if (message.lines) {
+    bubble.append(el('small', '', message.label));
+    for (const text of message.lines) bubble.append(el('p', '', text));
+  }
+  addLinks(bubble, message.links);
+  return bubble;
+}
+
+function suggest(options, first = false) {
+  suggestions.replaceChildren();
+  if (!options.length) return;
+  const label = el('span', 'hint', first ? 'Suggested replies' : 'Quick replies');
+  label.prepend(icon('reply'));
+  suggestions.append(label);
+  const group = el('div', first ? 'starters' : 'follow-ups');
+  for (const option of options) {
+    const choice = button('suggestion', () => send(option));
+    if (first) choice.append(icon(option.topic));
+    choice.append(option.text);
+    group.append(choice);
+  }
+  suggestions.append(group);
+}
+
+function nearEnd() {
+  return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 14;
+}
+
+function moveToEnd(instant = false, response) {
+  // Let short replies settle against the composer. Keep the beginning of a long reply in view.
+  const long = response && response.offsetHeight + suggestions.offsetHeight + 46 > thread.clientHeight;
+  const top = long ? response.getBoundingClientRect().top -
+    thread.getBoundingClientRect().top + thread.scrollTop - 14 : thread.scrollHeight;
+  thread.scrollTo({ top, behavior: instant || motion.matches ? 'instant' : 'smooth' });
+}
+thread.addEventListener('scroll', () => { $('.latest').hidden = nearEnd(); }, { passive: true });
+$('.latest').addEventListener('click', () => moveToEnd());
+
+function finish(instant = false) {
+  if (!pending) return;
+  const { query, timer, indicator } = pending;
+  pending = null;
+  clearTimeout(timer);
+  const { messages, choices } = getReply(query, data);
+  context = { choices, items: messages.find(m => m.items)?.items };
+  const response = el('div', 'incoming');
+  response.append(...messages.map(renderMessage), stamp());
+  indicator.replaceWith(response);
+  suggest(choices);
+  moveToEnd(instant, response);
+}
+
+function send(query, instant = false) {
+  finish(true);
+  const byKeyboard = document.activeElement?.matches('button:focus-visible');
+  toggleShortcuts(false);
+  suggest([]);
+  const turn = el('div', 'turn');
+  const user = el('div', 'outgoing');
+  const time = stamp();
+  time.append(icon('check'));
+  user.append(el('p', 'bubble', query.text), time);
+  const indicator = el('div', 'bubble typing');
+  indicator.setAttribute('aria-label', 'Typing');
+  indicator.append(el('i'), el('i'), el('i'));
+  turn.append(user, indicator);
+  log.append(turn);
+  pending = { indicator, query };
+  if (instant || motion.matches) finish(true);
+  else {
+    moveToEnd();
+    pending.timer = setTimeout(finish, 390);
+  }
+  if (byKeyboard && !instant) input.focus({ preventScroll: true });
+}
+
+function toggleShortcuts(open) {
+  shortcuts.hidden = !open;
+  $('.more').setAttribute('aria-expanded', String(open));
+}
+
+$('.more').addEventListener('click', () => {
+  toggleShortcuts(shortcuts.hidden);
+  if (!shortcuts.hidden && $('.more').matches(':focus-visible')) shortcuts.querySelector('button').focus();
+});
+shortcuts.addEventListener('click', event => {
+  const topic = event.target.closest('[data-topic]')?.dataset.topic;
+  if (topic) send({ topic, text: prompts[topic] });
+});
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.shortcuts, .more')) toggleShortcuts(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !shortcuts.hidden) {
+    toggleShortcuts(false);
+    $('.more').focus();
+  }
+});
+
+function fitInput() {
+  const bottom = nearEnd();
+  $('.send').disabled = !input.value.trim();
+  input.style.height = 'auto';
+  input.style.height = input.scrollHeight + 'px';
+  if (bottom) moveToEnd(true);
+}
+input.addEventListener('input', fitInput);
+input.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  finish(true);
+  const query = resolveQuestion(text, data, context);
+  input.value = '';
+  fitInput();
+  send({ ...query, text, korean: /[가-힣]/.test(text) });
+});
+
+function start(topic) {
+  clearTimeout(pending?.timer);
+  pending = null;
+  activeAudio?.pause();
+  log.replaceChildren();
+  toggleShortcuts(false);
+  input.value = '';
+  stamp($('.greeting time'));
+  context = { choices: welcome.map(topic => ({ topic, text: prompts[topic] })) };
+  suggest(context.choices, true);
+  fitInput();
+  thread.scrollTo({ top: 0, behavior: 'instant' });
+  $('.latest').hidden = true;
+  if (topic) send({ topic, text: prompts[topic] }, true);
+}
+
+function reset() {
+  if (initialPage !== 'about' || location.search || location.hash) {
+    // All route entrypoints use the same chat. Keep their relative asset base intact.
+    const path = initialPage === 'about' ? location.pathname : new URL(base + 'about/', location.href).pathname;
+    history.replaceState(null, '', path);
+    initialPage = 'about';
+    document.body.dataset.page = 'about';
+    document.title = 'Chat — Yeo-Gyeong Noh';
+  }
+  start();
+}
+$('.new-chat').addEventListener('click', reset);
+$('.profile').addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  reset();
+});
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  $('.theme').setAttribute('aria-label', label);
+  $('.theme').title = label;
+}
+const themeKey = 'portfolio-v2-theme';
+try { setTheme(localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light'); }
+catch { setTheme('light'); }
+$('.theme').addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  setTheme(theme);
+  try { localStorage.setItem(themeKey, theme); } catch { /* Storage can be disabled. */ }
+});
+
+function openingTopic() {
+  const hash = location.hash.slice(1);
+  if (['games', 'travel'].includes(hash)) return hash;
+  const topic = new URLSearchParams(location.search).get('topic');
+  if (Object.hasOwn(prompts, topic)) return topic;
+  return initialPage === 'about' ? null : initialPage;
+}
+start(openingTopic());
+window.addEventListener('hashchange', () => {
+  const topic = openingTopic();
+  if (topic) send({ topic, text: prompts[topic] });
+});
+
+// Keep the embedded snapshot if the live metrics file is older or unavailable.
+fetch(asset('scholar-metrics.json'), { cache: 'no-store' }).then(res => res.ok && res.json()).then(snapshot => {
+  if (snapshot.profileId === data.metrics.profileId && Date.parse(snapshot.updatedAt) >= Date.parse(data.metrics.updatedAt) &&
+    ['citations', 'hIndex', 'i10Index'].every(key => Number.isSafeInteger(snapshot.metrics?.[key]?.all) && snapshot.metrics[key].all >= 0)) {
+    data.metrics = snapshot;
+  }
+}).catch(() => {});

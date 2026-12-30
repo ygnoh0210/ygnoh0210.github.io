@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 340" width="420" height="340" fill="none" stroke="#8975bf" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="translate(30 33) rotate(-18)"><path d="M1 10c0-6 5-10 12-10s12 4 12 10-6 10-13 10l-7 4 1-6Q1 15 1 10Z"/><path stroke-width="2.7" d="M8 10h.1m5 0h.1m5 0h.1"/></g>
+  <g transform="translate(178 47) rotate(14)"><path d="M2 11h23l-1 9a10 10 0 0 1-20 0ZM25 12h2c7 0 5 9-3 9M8 0c-4 5 3 4 0 8m7-8c-4 5 3 4 0 8"/></g>
+  <g transform="translate(312 19) rotate(-15)"><path d="M4 8Q10 6 10 0q2 7 7 8-6 1-7 8-1-6-6-8ZM20 18h7m-3-3v7"/></g>
+  <g transform="translate(377 95) rotate(16)"><path d="M0 7C0 1 6-2 11 4 16-3 23 1 23 7Q23 12 11 20 0 13 0 7Z"/></g>
+  <g transform="translate(103 119) rotate(5)"><path d="m0 0 23 11-10 3-3 10z"/></g>
+  <g transform="translate(258 122) rotate(-16)"><path d="M3 6q2-6 8-5h10q6-1 8 5l3 11q1 8-5 5l-6-6H11l-6 6q-6 4-5-4zM7 9h6m-3-3v6"/><path stroke-width="2.6" d="M20 10h.1m4-4h.1"/></g>
+  <g transform="translate(35 193) rotate(-20)"><circle cx="13" cy="13" r="11"/><path d="M2 9c-15 0-16 10 12 8 22-1 19-9 10-8"/></g>
+  <g transform="translate(164 219) rotate(18)"><path d="M0 12 24 0l-4 24-10-8-4 6v-8L24 0M6 14l-6-2"/></g>
+  <g transform="translate(318 200) rotate(18)"><path d="m13 0 4 9 9 1-7 6 2 10-8-5-9 5 2-10-6-6 10-1z"/></g>
+  <g transform="translate(102 272) rotate(16)"><path d="M0 1h25v17H0zM0 15l7-7 5 5 5-5 8 7"/><circle cx="13" cy="6" r="2"/></g>
+  <g transform="translate(243 287) rotate(-25)"><path d="M8 16V2l15-2v14M8 2l15-2v4L8 6z"/><ellipse cx="4" cy="17" rx="4" ry="3"/><ellipse cx="19" cy="15" rx="4" ry="3"/></g>
+  <g transform="translate(374 273) rotate(8)"><path d="M0 12Q11 11 12 0q1 11 12 12-11 2-12 12Q10 14 0 12ZM22 0h7m-3-3v7"/></g>
+  <path d="M111 33h6m-3-3v6m114 61h6m-3-3v6m101 65h6m-3-3v6m-229 47h6m-3-3v6m117 42h6m-3-3v6M29 305h7m-3-3v7"/>
+  <path stroke-width="3.5" d="M74 75h.2m122 77h.2m65-127h.2m129 12h.2M15 124h.2m136 44h.2m224 30h.2M72 252h.2m99 57h.2m136-19h.2m-54-92h.2"/>
+</svg>

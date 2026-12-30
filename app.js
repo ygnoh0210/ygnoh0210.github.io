@@ -1,349 +1,173 @@
-const data = JSON.parse(document.getElementById('site-data').textContent);
-const base = document.body.dataset.base;
-const $ = (selector) => document.querySelector(selector);
-const siteHeader = $('.site-header');
-const menuToggle = $('.menu-toggle');
-const mainNavigation = $('#main-navigation');
-const mobileNavigation = window.matchMedia('(max-width: 650px)');
-function setMenuOpen(open, restoreFocus = false) {
-  siteHeader.classList.toggle('menu-is-open', open);
-  menuToggle.setAttribute('aria-expanded', String(open));
-  menuToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-  if (restoreFocus) menuToggle.focus();
-}
-siteHeader.classList.add('navigation-ready');
-menuToggle.hidden = false;
-menuToggle.addEventListener('click', () => setMenuOpen(menuToggle.getAttribute('aria-expanded') !== 'true'));
-mainNavigation.addEventListener('click', event => {
-  if (event.target.closest('a')) setMenuOpen(false);
+// A reply is a short sequence of messages followed by the next possible questions.
+// Keep requests as data so paging and follow-ups also work as typed messages.
+export const prompts = {
+  me: 'Tell me about yourself',
+  projects: 'What are you working on?',
+  publications: 'Can I see your papers?',
+  personal: 'What do you do for fun?',
+  contact: 'How can I reach you?',
+  cv: 'Can I see your CV?',
+  education: 'Where did you study?',
+  courses: 'Which courses did you take?',
+  updates: 'What’s new?',
+  coauthors: 'Who are your coauthors?',
+  metrics: 'Citation counts?',
+  games: 'What games have you played?',
+  travel: 'Show me your travel photos',
+  selected: 'Show me your research highlights',
+  projectTopics: 'Find projects by topic',
+  paperTopics: 'Find papers by topic',
+};
+export const welcome = ['me', 'projects', 'publications', 'personal', 'contact'];
+const request = (topic, text = prompts[topic], fields = {}) => ({ topic, text, ...fields });
+const reply = (messages, ...choices) => ({
+  messages,
+  choices: choices.map(choice => typeof choice === 'string' ? request(choice) : choice),
 });
-document.addEventListener('click', event => {
-  if (!siteHeader.contains(event.target)) setMenuOpen(false);
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
-    event.preventDefault();
-    setMenuOpen(false, true);
+const links = (...entries) => ({ links: entries.filter(([, href]) => /^https?:\/\/|^mailto:/.test(href)) });
+const resources = item => links(['Paper', item.doi || item.paper], ['Poster', item.poster],
+  ['Dataset', item.data || item.figshare], ['GitHub', item.github], ['Video', item.demo], ['More', item.article]);
+const group = (label, lines) => ({ label, lines });
+const titles = ['Card news production', 'Gaze-based identification in VR', 'BIASsist', 'Reminiscence conversations'];
+const pick = (kind, index) => ({ kind, index });
+const all = (items, kind) => items.map((_, index) => pick(kind, index));
+
+function entry(data, { kind, index }) {
+  if (kind === 'project') {
+    const p = data.projects[index];
+    return { title: p.title.trim(), image: p.image, meta: p.year, body: p.description, tags: p.tags, ...resources(p) };
   }
-});
-siteHeader.addEventListener('focusout', event => {
-  if (!siteHeader.contains(event.relatedTarget)) setMenuOpen(false);
-});
-mobileNavigation.addEventListener('change', () => {
-  const focusWillHide = mobileNavigation.matches && mainNavigation.contains(document.activeElement);
-  setMenuOpen(false, focusWillHide);
-  if (!mobileNavigation.matches && document.activeElement === menuToggle) {
-    (mainNavigation.querySelector('[aria-current]') || mainNavigation.querySelector('a')).focus();
+  if (kind === 'selected') {
+    const p = data.selected[index];
+    return { title: titles[index], image: p.image, meta: p.conference, body: p.paper.trim(),
+      tags: p.tags, abstract: p.abstract.trim(), ...links(['Paper', p.link]) };
   }
-});
-document.querySelectorAll('.coauthor-avatar img').forEach(img => {
-  const fallback = () => { img.hidden = true; };
-  img.addEventListener('error', fallback);
-  if (img.complete && !img.naturalWidth) fallback();
-});
-const themeButton = $('.theme-toggle');
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
-  themeButton.title = theme === 'dark' ? 'Light mode' : 'Dark mode';
-}
-try { setTheme(localStorage.getItem('portfolio-v2-theme') === 'dark' ? 'dark' : 'light'); } catch { setTheme('light'); }
-themeButton.addEventListener('click', () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  setTheme(next);
-  try { localStorage.setItem('portfolio-v2-theme', next); } catch { /* Private mode can block storage. */ }
-});
-
-function roomStateForHour(hour) {
-  return hour >= 8 && hour < 18 ? 'work' : hour >= 18 && hour < 23 ? 'play' : 'sleep';
+  const p = data.publications[index];
+  const highlight = data.selected.find(item => item.link === p.doi);
+  return { title: p.title, meta: p.conference, body: p.authors, tags: [p.date, ...p.tags],
+    abstract: highlight?.abstract.trim(), image: highlight?.image, ...resources(p) };
 }
 
-const roomMap = $('.room-map');
-if (roomMap) {
-  const scenes = {
-    work: {label: 'Working', alt: 'Yeo-Gyeong working at her computer in a sunny pixel-art room'},
-    play: {label: 'Gaming', alt: 'Yeo-Gyeong lying on her bed playing a handheld game in the evening'},
-    sleep: {label: 'Sleeping', alt: 'Yeo-Gyeong sleeping under a blanket in her moonlit pixel-art room'},
-  };
-  const sceneImage = $('.room-scene');
-  const activity = $('#room-activity');
-  const clock = $('#room-clock');
-  const modeButtons = document.querySelectorAll('[data-room-mode]');
-  const koreaTime = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  let mode = 'auto';
-  let requestedState = null;
-  let requestVersion = 0;
-
-  function showRoom(state) {
-    if (state === requestedState) return;
-    requestedState = state;
-    const version = ++requestVersion;
-    const incoming = new Image();
-    const source = `${base}assets/landing/room-${state}.png`;
-    const applyScene = () => {
-      // A slower earlier download must not undo a newer selection.
-      if (version !== requestVersion) return;
-      sceneImage.src = source;
-      sceneImage.alt = scenes[state].alt;
-      roomMap.dataset.roomState = state;
-      activity.textContent = scenes[state].label;
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        $('.room-art').animate?.([{opacity: .65}, {opacity: 1}], {duration: 220});
-      }
-    };
-    incoming.onload = applyScene;
-    incoming.onerror = () => {
-      if (version !== requestVersion) return;
-      requestedState = null;
-      activity.textContent = 'Try again';
-    };
-    incoming.src = source;
+function results(data, query, matches, introduction, followUps) {
+  const start = query.offset || 0;
+  const page = matches.slice(start, start + 3);
+  const next = start + page.length;
+  const choices = [...followUps];
+  if (next < matches.length) {
+    choices.unshift({ ...query, offset: next, text: 'Show me more', more: true });
   }
-
-  function refreshRoom() {
-    const now = new Date();
-    clock.dateTime = now.toISOString();
-    const parts = koreaTime.formatToParts(now);
-    const hour = parts.find(part => part.type === 'hour').value;
-    const minute = parts.find(part => part.type === 'minute').value;
-    clock.textContent = `${hour}:${minute}`;
-    clock.title = 'Korean Standard Time (KST, UTC+9)';
-    showRoom(mode === 'auto' ? roomStateForHour(Number(hour)) : mode);
-  }
-
-  modeButtons.forEach(button => button.addEventListener('click', () => {
-    mode = button.dataset.roomMode;
-    modeButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    refreshRoom();
-  }));
-  $('.room-toolbar').hidden = false;
-  refreshRoom();
-  setInterval(refreshRoom, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRoom(); });
+  const intro = !start ? introduction : page.length === 1 ? 'Here’s the last one.' : `Here are the next ${page.length}.`;
+  const items = page.map(row => {
+    const { title, meta, image } = entry(data, row);
+    const text = `Tell me about “${title}”`;
+    return { title, meta, image, action: request('detail', text, { row, continuation: choices.find(c => c.more) }) };
+  });
+  return reply([intro, { items }], ...choices);
 }
 
-const personalTabs = [...document.querySelectorAll('.personal-tabs [role="tab"]')];
-if (personalTabs.length) {
-  function selectPersonalTab(id, { focus = false, updateUrl = false } = {}) {
-    const selected = personalTabs.find(tab => tab.getAttribute('aria-controls') === id) || personalTabs[0];
-    const panelId = selected.getAttribute('aria-controls');
-    personalTabs.forEach(tab => {
-      const active = tab === selected;
-      tab.setAttribute('aria-selected', String(active));
-      tab.tabIndex = active ? 0 : -1;
-      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
-    });
-    if (focus) selected.focus();
-    if (updateUrl && location.hash !== `#${panelId}`) history.pushState(null, '', `#${panelId}`);
-  }
-  const syncPersonalTab = () => selectPersonalTab(location.hash.slice(1));
-  personalTabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => selectPersonalTab(tab.getAttribute('aria-controls'), { updateUrl: true }));
-    tab.addEventListener('keydown', event => {
-      let next;
-      if (event.key === 'ArrowRight') next = (index + 1) % personalTabs.length;
-      else if (event.key === 'ArrowLeft') next = (index - 1 + personalTabs.length) % personalTabs.length;
-      else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = personalTabs.length - 1;
-      else return;
-      event.preventDefault();
-      selectPersonalTab(personalTabs[next].getAttribute('aria-controls'), { focus: true, updateUrl: true });
-    });
-  });
-  window.addEventListener('hashchange', syncPersonalTab);
-  window.addEventListener('popstate', syncPersonalTab);
-  syncPersonalTab();
-}
-
-function updateProjects() {
-  const search = $('#project-search');
-  const categories = [...document.querySelectorAll('[name="project-category"]:checked')].map(input => input.value);
-  const status = $('.filters [aria-pressed="true"]').dataset.filter;
-  const normalize = value => value.normalize('NFKC').toLocaleLowerCase();
-  const words = normalize(search.value).trim().split(/\s+/).filter(Boolean);
-  let visible = 0;
-  document.querySelectorAll('.project-card').forEach(card => {
-    const project = data.projects[Number(card.dataset.projectIndex)];
-    const searchable = normalize([project.title, project.description, ...project.tags, ...project.categories].join(' '));
-    const matches = (status === 'All projects' || card.dataset.category === status)
-      && (!categories.length || categories.some(category => project.categories.includes(category)))
-      && words.every(word => searchable.includes(word));
-    card.hidden = !matches;
-    if (matches) visible++;
-  });
-  $('.result-count').textContent = `${visible} ${visible === 1 ? 'project' : 'projects'}`;
-  $('.project-empty').hidden = visible !== 0;
-  $('#project-category-count').textContent = categories.length ? `${categories.length} selected` : 'All';
-  $('#project-reset').disabled = !search.value && !categories.length && status === 'All projects';
-}
-if (document.body.dataset.page === 'projects') {
-  $('#project-search').addEventListener('input', updateProjects);
-  document.querySelectorAll('[name="project-category"]').forEach(input => input.addEventListener('change', updateProjects));
-  $('#project-reset').addEventListener('click', () => {
-    $('#project-search').value = '';
-    document.querySelectorAll('[name="project-category"]').forEach(input => { input.checked = false; });
-    document.querySelectorAll('[data-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === 'All projects')));
-    updateProjects();
-    $('#project-search').focus();
-  });
-  updateProjects();
-}
-
-document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => {
-  const group = button.closest('.filters');
-  const value = button.dataset.filter;
-  group.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-  if (document.body.dataset.page === 'projects') { updateProjects(); return; }
-  let visible = 0;
-  document.querySelectorAll('[data-filter-item]').forEach(item => {
-    const categories = item.dataset.categories ? JSON.parse(item.dataset.categories) : [item.dataset.category];
-    item.hidden = !value.startsWith('All') && !categories.includes(value);
-    if (!item.hidden) visible++;
-  });
-  document.querySelectorAll('.publication-year').forEach(year => { year.hidden = !year.querySelector('[data-filter-item]:not([hidden])'); });
-  const unit = document.body.dataset.page === 'projects' ? 'projects' : document.body.dataset.page === 'publications' ? 'entries' : 'places';
-  $('.result-count').textContent = `${visible} ${unit}`;
-}));
-
-const publicationItems = [...document.querySelectorAll('.publication')];
-if (publicationItems.length && 'IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const observer = new IntersectionObserver(entries => {
-    entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top).forEach((entry, index) => {
-      entry.target.style.setProperty('--reveal-delay', `${Math.min(index * 75, 225)}ms`);
-      entry.target.classList.add('is-revealed');
-      observer.unobserve(entry.target);
-    });
-  }, { threshold: 0.05 });
-  publicationItems.forEach(item => {
-    item.classList.add('publication-reveal');
-    observer.observe(item);
-  });
-}
-
-const carousel = $('.selected-carousel');
-if (carousel) {
-  const slides = [...carousel.querySelectorAll('.selected-slide')];
-  const dots = [...carousel.querySelectorAll('[data-slide]')];
-  const toggle = carousel.querySelector('.carousel-toggle');
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let current = 0;
-  let paused = motion.matches;
-  let hovered = false;
-  let focused = false;
-  let visible = false;
-  let timer;
-
-  function schedule() {
-    clearTimeout(timer);
-    if (paused || hovered || focused || !visible || document.hidden || $('#detail-dialog').open) return;
-    timer = setTimeout(() => showSlide(current + 1), 6000);
-  }
-  function showSlide(index, manual = false) {
-    const next = (index + slides.length) % slides.length;
-    if (next !== current) {
-      slides[current].hidden = true;
-      slides[next].hidden = false;
-      if (!motion.matches) slides[next].animate?.([{ opacity: .3, transform: 'translateX(12px)' }, { opacity: 1, transform: 'translateX(0)' }], { duration: 280, easing: 'ease-out' });
-      current = next;
+export function getReply(query, data) {
+  const { topic, filter, offset = 0 } = query;
+  const { projects, publications, selected, games, travels, updates, common } = data;
+  const socials = Object.fromEntries(common.socials.map(s => [s.type, s.link]));
+  const scholar = ['Google Scholar', socials.google_scholar];
+  switch (topic) {
+    case 'hello':
+      return reply(['Hi! 👋 I’m Yeo-Gyeong’s portfolio bot. What are you curious about?'], ...welcome);
+    case 'me':
+      return reply([
+        'I’m part of the Soft Computing & Interaction Lab at GIST in South Korea. My advisor is Prof. Jin-Hyuk Hong.',
+        'I study human–computer interaction. Lately I’ve been exploring how a chatbot can help older adults recall and share their memories.',
+        { audio: common.audioFile, title: 'Hear my name' },
+        links(['My lab', 'https://iit.gist.ac.kr/sci/index.do'], ['My advisor', data.coauthors[0].url], scholar),
+      ], 'selected', 'education', 'updates', 'cv');
+    case 'contact':
+      return reply(['The best way to reach me is by email. I’d love to hear what you’re working on!',
+        links([socials.mail.slice(7), socials.mail]), links(['GitHub', socials.github], scholar)], 'cv', 'projects');
+    case 'cv':
+      return reply(['Here’s my CV. You can also ask me about my studies or the people I work with.',
+        links(['Yeo-Gyeong Noh · CV', socials.curriculum_vitae])], 'education', 'coauthors', 'contact');
+    case 'education':
+      return reply(['I studied computer science at Handong and moved to GIST for graduate school.',
+        ...data.education.map(e => group(e.date, [`${e.degree} · ${e.major}`]))], 'courses', 'cv');
+    case 'courses': {
+      const courses = filter === 'Computer science' ? data.courses : data.hciCourses;
+      const other = filter === 'Computer science' ? 'Human–computer interaction' : 'Computer science';
+      const choices = [request('courses', `What about ${other.toLowerCase()}?`, { filter: other }), 'education'];
+      if (offset + 6 < courses.length) choices.unshift(request('courses', 'Show me more', { filter, offset: offset + 6, more: true }));
+      return reply([group(filter || 'Human–computer interaction', courses.slice(offset, offset + 6))], ...choices);
     }
-    dots.forEach((dot, i) => {
-      if (i === current) dot.setAttribute('aria-current', 'true');
-      else dot.removeAttribute('aria-current');
-    });
-    carousel.querySelector('.carousel-count').textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
-    if (manual) carousel.querySelector('.carousel-status').textContent = slides[current].getAttribute('aria-label');
-    schedule();
+    case 'updates': {
+      const year = updates[offset];
+      const choices = ['publications', 'projects'];
+      if (updates[offset + 1]) choices.unshift(request('updates', `What happened in ${updates[offset + 1].year}?`, { offset: offset + 1, more: true }));
+      return reply(year.items.map(item => {
+        const paper = publications.find(p => p.index === item.publicationIndex);
+        return { ...group(`${item.date} ${year.year}`, [item.text]), ...links(['Read paper', paper?.doi]) };
+      }), ...choices);
+    }
+    case 'projects': {
+      const matches = all(projects, 'project').filter(({ index }) => !filter ||
+        projects[index].categories.includes(filter) || projects[index].status === filter);
+      const intro = filter ? 'Tap a project to see what we built.' :
+        'I’m working on Joy, a chatbot for sharing memories, and a tool that turns news articles into cards. Tap a project to hear more.';
+      return results(data, query, matches, intro, ['projectTopics', 'publications']);
+    }
+    case 'projectTopics':
+      return reply(['Which projects would you like to see?'],
+        ...['ongoing', 'previous', ...new Set(projects.flatMap(p => p.categories))].map(filter =>
+          request('projects', filter === 'ongoing' ? 'Ongoing projects' : filter === 'previous' ? 'Previous projects' : filter, { filter })));
+    case 'selected':
+      return results(data, query, all(selected, 'selected'),
+        'Here are a few studies I’ve worked on. Pick one for the abstract and paper.', ['projects', 'publications']);
+    case 'publications': {
+      const matches = all(publications, 'paper').reverse().filter(({ index }) => !filter ||
+        data.topics.find(t => t.tab === filter)?.articles.includes(Number(publications[index].index)));
+      return results(data, query, matches, filter ? 'Here’s what I’ve published on that topic.' :
+        'Here’s my latest work. Tap a title for authors and links.', ['paperTopics', 'metrics', 'coauthors']);
+    }
+    case 'paperTopics':
+      return reply(['What would you like to read about?'],
+        ...data.topics.map(t => request('publications', t.tab === 'All' ? 'All publications' : t.tab, { filter: t.tab })));
+    case 'search':
+      if (query.matches.length === 1) return getReply({ topic: 'detail', row: query.matches[0] }, data);
+      return results(data, query, query.matches, query.korean ? '관련된 연구를 찾았어요. 궁금한 항목을 눌러 보세요.' :
+        'These are the closest matches I found in my work. Which one should we look at?', ['projects', 'publications']);
+    case 'detail': {
+      const item = entry(data, query.row);
+      const choices = ['projects', 'publications'];
+      if (query.continuation) choices.unshift(query.continuation);
+      if (item.abstract) choices.unshift(request('abstract', 'Can I read the abstract?', { row: query.row, continuation: query.continuation }));
+      return reply([{ detail: item }], ...choices);
+    }
+    case 'abstract':
+      return reply([entry(data, query.row).abstract], query.continuation || 'publications', 'coauthors');
+    case 'metrics': {
+      const { citations, hIndex, i10Index } = data.metrics.metrics;
+      return reply([`My Google Scholar profile shows ${citations.all} citations, an h-index of ${hIndex.all} and an i10-index of ${i10Index.all}.`,
+        links(scholar)], 'publications', 'coauthors');
+    }
+    case 'coauthors':
+      return reply(['I’ve written papers with these researchers. Tap a name for their profile.',
+        links(...data.coauthors.map(person => [person.name, person.url]))], 'publications', 'contact');
+    case 'personal':
+      return reply(['I like traveling and playing games 🎮', 'I’ve been to Barcelona for CHI and played my way through several Zelda games.',
+        { photos: travels.slice(0, 3), album: travels }], 'travel', 'games');
+    case 'travel': {
+      const album = travels.filter(place => !filter || filter === place.region);
+      const choices = [...new Set(travels.map(p => p.region))].filter(r => r !== filter)
+        .map(region => request('travel', `Show me ${region}`, { filter: region }));
+      if (offset + 4 < album.length) choices.unshift(request('travel', 'More photos', { filter, offset: offset + 4, more: true }));
+      return reply([filter ? `Here are photos from ${filter}.` : 'Here are a few photos from my trips. Tap one to flip through the album.',
+        { photos: album.slice(offset, offset + 4), album }], ...choices, 'games');
+    }
+    case 'games': {
+      const groups = [...new Set(games.map(([, , category]) => category))];
+      const picks = games.filter(([, , category]) => !filter || category === filter);
+      return reply([group(filter || 'Games I’ve finished', picks.slice(0, filter ? picks.length : 5).map(([icon, name]) => `${icon}  ${name}`))],
+        ...groups.filter(category => category !== filter).map(category => request('games', category, { filter: category })), 'travel');
+    }
+    default:
+      return reply([query.korean ? '포트폴리오에서 관련 내용을 찾지 못했어요. “뉴스 편향”이나 “시선 인증”처럼 주제를 물어보세요.' :
+        'I couldn’t find that in my portfolio. Try a topic like “news bias” or “VR”, or pick a question below.'], ...welcome);
   }
-  function updatePlayback() {
-    const label = paused ? 'Play slideshow' : 'Pause slideshow';
-    toggle.dataset.paused = String(paused);
-    toggle.setAttribute('aria-label', label);
-    toggle.title = label;
-    schedule();
-  }
-  toggle.addEventListener('click', () => { paused = !paused; updatePlayback(); });
-  dots.forEach((dot, i) => dot.addEventListener('click', () => showSlide(i, true)));
-  carousel.querySelectorAll('[data-slide-step]').forEach(button => button.addEventListener('click', () => showSlide(current + Number(button.dataset.slideStep), true)));
-  carousel.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') { hovered = true; schedule(); } });
-  carousel.addEventListener('pointerleave', () => { hovered = false; schedule(); });
-  carousel.addEventListener('focusin', () => { focused = true; schedule(); });
-  carousel.addEventListener('focusout', event => { focused = carousel.contains(event.relatedTarget); schedule(); });
-  document.addEventListener('visibilitychange', schedule);
-  $('#detail-dialog').addEventListener('close', schedule);
-  motion.addEventListener('change', () => { if (motion.matches) paused = true; updatePlayback(); });
-  new IntersectionObserver(entries => { visible = entries[0].isIntersecting && entries[0].intersectionRatio >= .2; schedule(); }, { threshold: .2 }).observe(carousel);
-  carousel.querySelector('.carousel-controls').hidden = false;
-  updatePlayback();
-}
-
-const dialog = $('#detail-dialog');
-let selectedPhoto = null;
-function fillDialog({title, image, kicker, description = '', links = []}) {
-  $('#detail-title').textContent = title;
-  $('#detail-kicker').textContent = kicker;
-  $('#detail-image').src = base + image.replace(/^\//, '');
-  $('#detail-image').alt = title;
-  $('#detail-content').textContent = description;
-  $('#detail-links').replaceChildren();
-  for (const [label, url] of links) {
-    if (!url || !/^https?:\/\//.test(url)) continue;
-    const link = document.createElement('a');
-    link.href = url; link.textContent = label; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    $('#detail-links').append(link);
-  }
-}
-document.querySelectorAll('[data-detail]').forEach(button => button.addEventListener('click', () => {
-  const [type, index] = button.dataset.detail.split('-');
-  const item = type === 'selected' ? data.selected[index] : data.projects[index];
-  selectedPhoto = null;
-  dialog.classList.remove('photo-dialog');
-  $('.photo-controls').hidden = true;
-  fillDialog({title: (type === 'selected' ? item.paper : item.title).trim(), image: item.image,
-    kicker: item.conference || item.year, description: item.abstract || item.description,
-    links: type === 'selected' ? [['Paper', item.link]] : [['Paper', item.paper], ['Dataset', item.figshare], ['GitHub', item.github], ['Video', item.demo]]});
-  dialog.showModal();
-  dialog.scrollTop = 0;
-}));
-function showPhoto(index) {
-  selectedPhoto = (index + data.travels.length) % data.travels.length;
-  const item = data.travels[selectedPhoto];
-  dialog.classList.add('photo-dialog');
-  const place = item.country !== item.city ? `${item.city} · ${item.country}` : item.city;
-  fillDialog({title: place, image: `assets/experience_img/${item.image}.webp`, kicker: `${item.region} / ${item.date}`});
-  $('.photo-controls').hidden = false;
-  $('#photo-count').textContent = `${selectedPhoto + 1} / ${data.travels.length}`;
-  if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
-}
-document.querySelectorAll('[data-photo]').forEach(button => button.addEventListener('click', () => showPhoto(Number(button.dataset.photo))));
-document.querySelectorAll('[data-photo-step]').forEach(button => button.addEventListener('click', () => showPhoto(selectedPhoto + Number(button.dataset.photoStep))));
-$('.dialog-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', (event) => {
-  const bounds = dialog.getBoundingClientRect();
-  if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
-});
-dialog.addEventListener('keydown', (event) => {
-  if (selectedPhoto === null) return;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); showPhoto(selectedPhoto + (event.key === 'ArrowRight' ? 1 : -1)); }
-});
-dialog.addEventListener('close', () => { selectedPhoto = null; });
-
-$('#pronounce')?.addEventListener('click', async () => {
-  const audio = $('#name-audio');
-  $('#audio-status').textContent = '';
-  try { audio.currentTime = 0; await audio.play(); } catch { $('#audio-status').textContent = 'Audio is unavailable. Please try again.'; }
-});
-
-if (document.body.dataset.page === 'publications') {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
-  fetch(`${base}scholar-metrics.json`, {cache: 'no-store', signal: controller.signal})
-    .then(response => { if (!response.ok) throw Error('Metrics unavailable'); return response.json(); })
-    .then(incoming => {
-      const keys = ['citations', 'hIndex', 'i10Index'];
-      if (incoming.profileId !== data.metrics.profileId || !Number.isFinite(Date.parse(incoming.updatedAt)) || Date.parse(incoming.updatedAt) < Date.parse(data.metrics.updatedAt) || !keys.every(key => Number.isSafeInteger(incoming.metrics?.[key]?.all) && incoming.metrics[key].all >= 0)) return;
-      for (const key of keys) document.querySelector(`[data-metric="${key}"]`).textContent = incoming.metrics[key].all.toLocaleString('en-US');
-    }).catch(() => { /* The checked snapshot stays visible if the request fails. */ }).finally(() => clearTimeout(timer));
 }
