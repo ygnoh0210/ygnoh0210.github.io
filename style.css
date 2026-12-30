@@ -374,6 +374,7 @@ dialog::backdrop { background: #141124b8; }
 }
 .site-header {
   --brand: #79528e;
+  --star-highlight: #b487f4;
   --header-gap: clamp(12px, 4vw, 22px);
   position: relative;
   z-index: 3;
@@ -387,7 +388,7 @@ dialog::backdrop { background: #141124b8; }
   font: 13px/1.75 Arial, Helvetica, sans-serif;
   color: var(--muted);
 }
-[data-theme="dark"] .site-header { --brand: #ccabdf; }
+[data-theme="dark"] .site-header { --brand: #ccabdf; --star-highlight: #f6e7ff; }
 .theme-toggle { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
 .brand {
   display: inline-flex;
@@ -398,7 +399,8 @@ dialog::backdrop { background: #141124b8; }
   color: var(--brand);
   white-space: nowrap;
 }
-.brand-sparkle { width: 32px; height: 32px; transition: transform .2s; }
+.brand-sparkle { width: 32px; height: 32px; overflow: visible; }
+.brand-sparkle path { transform-box: fill-box; transform-origin: center; }
 .sparkle-small { opacity: .65; }
 #main-navigation { display: flex; margin-left: auto; align-items: center; gap: 27px; }
 #main-navigation a { padding-block: 10px; }
@@ -409,7 +411,24 @@ dialog::backdrop { background: #141124b8; }
 
 @media (hover: hover) {
   .theme-toggle:hover, .menu-toggle:hover { background: var(--hover, var(--wash)); border-radius: 50%; }
-  .brand:hover .brand-sparkle { transform: rotate(12deg); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .brand:is(:hover, :focus-visible) .sparkle-main {
+    animation: star-pulse 1.5s steps(3, end) infinite;
+  }
+  .brand:is(:hover, :focus-visible) .sparkle-small {
+    animation: star-twinkle 1.5s steps(3, end) infinite;
+  }
+}
+@keyframes star-pulse {
+  0%, 36%, 100% { transform: scale(1); fill: currentColor; }
+  12% { transform: scale(1.16); fill: var(--star-highlight); }
+  24% { transform: scale(.92); fill: currentColor; }
+}
+@keyframes star-twinkle {
+  0%, 62%, 100% { transform: scale(1); opacity: .65; }
+  14%, 46% { transform: scale(.25); opacity: 0; }
+  28%, 32% { transform: scale(1.5); opacity: 1; }
 }
 @media (max-height: 860px) {
   .site-header { height: 60px; }
