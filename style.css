@@ -787,8 +787,6 @@ dialog { border:1px solid var(--line); box-shadow:0 12px 60px #0003; border-radi
 @media(max-width:380px) { .academic-profile { grid-template-columns:100px minmax(0,1fr); gap:0 15px; }.academic-portrait { width:100px; }.home-hero h1 { font-size:31px; } }
 @media(max-width:650px) { .academic-profile .profile-links { grid-column:2; grid-row:2; margin-top:8px; } }
 
-/* On the profile, the compact brand opens the project collection. */
-.brand-project-button { display:inline-flex; align-items:center; gap:9px; min-height:38px; padding:0 12px; border:1px solid var(--line); border-radius:6px; color:var(--blue); background:var(--paper); font:500 12px/1.3 Arial,sans-serif; letter-spacing:0; transition:background .15s,border-color .15s; }
-.brand-project-button svg { width:21px; height:21px; }
-.brand:hover .brand-project-button,.brand:focus-visible .brand-project-button { background:var(--blue-wash); border-color:var(--blue); }
-.brand:active .brand-project-button { background:var(--wash); }
+/* A quiet About link avoids repeating the profile heading. */
+.brand-about { font:400 13px/1.5 Arial,sans-serif; letter-spacing:0; color:var(--muted); }
+.brand:hover .brand-about,.brand:focus-visible .brand-about { color:var(--blue); }
