@@ -242,7 +242,6 @@ body[data-page='home'] .site-main { flex: 1; display: grid; align-items: center;
 .personal-panel:focus-visible { outline: 2px dashed var(--blue); outline-offset: 5px; }
 .page-heading { padding: 35px 0 32px; }
 .page-heading .eyebrow { color: var(--muted); margin-bottom: 12px; }
-.page-heading h1 { font-size: clamp(50px, 6vw, 72px); line-height: 1; }
 .page-heading > p:last-child { color: var(--muted); margin-top: 15px; max-width: 640px; font-size: 16px; }
 .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 20px; border-top: 1px dotted var(--line); padding: 18px 0 24px; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -457,7 +456,6 @@ dialog.photo-dialog #detail-content { display: none; }
   .off-duty-link > div { padding: 22px; }
   .off-duty-link h2 { font-size: 32px; }
   .page-heading { padding-top: 25px; }
-  .page-heading h1 { font-size: 60px; }
   .filter-bar { flex-wrap: wrap; gap: 14px; }
   .result-count { width: 100%; }
   .project-meta { flex-direction: column; gap: 4px; }
@@ -499,7 +497,6 @@ dialog.photo-dialog #detail-content { display: none; }
   .course-columns { grid-template-columns: 1fr; }
   .off-duty-link { grid-template-columns: 1fr; }
   .off-duty-link img { max-height: 180px; border-left: 0; border-top: 1px solid var(--line); }
-  .page-heading h1 { font-size: clamp(45px, 12vw, 62px); }
   .project-meta { flex-direction: row; }
   .project-card h2 { font-size: 21px; }
   .filters button { font-size: 14px; padding: 6px 10px; }
@@ -597,7 +594,7 @@ h1,h2 { font-weight:400; }
 .education-coursework > summary { cursor:pointer; font-size:16px; color:var(--muted); }
 .education-coursework[open] > summary { margin-bottom:20px; }
 .page-heading { padding:40px 0 30px; }
-.page-heading h1 { font-size:40px; letter-spacing:-1.2px; }
+.page-heading h1 { font-size:24px; line-height:1; letter-spacing:-.03em; }
 .page-heading > p:last-child { font-size:14px; margin-top:10px; }
 .work-card,.project-card { box-shadow:none; background:none; border:0; padding:0 0 18px; }
 .project-grid { gap:34px 25px; }
@@ -664,7 +661,7 @@ dialog { border:1px solid var(--line); box-shadow:0 12px 60px #0003; border-radi
  .selected-image { aspect-ratio:1.7; }
  .selected-copy { padding:22px 0; min-height:0; }
  .education { grid-template-columns:1fr; }
- .page-heading h1 { font-size:37px; }
+ .page-heading h1 { font-size:22px; }
  .publication-content .publication-year { grid-template-columns:1fr; }
  .section-head > .text-link { margin-top:0; }
 }
